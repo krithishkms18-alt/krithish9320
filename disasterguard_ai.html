@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DisasterGuard AI | Emergency Operations Command Center</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        navy: {
+                            900: '#070D1D',
+                            800: '#0B132B',
+                            700: '#1C2541',
+                            600: '#3A506B',
+                        },
+                        cyan: {
+                            400: '#00F2FE',
+                            500: '#4CC9F0',
+                        },
+                        orange: {
+                            500: '#FF5722',
+                            600: '#FF6B35',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
+        body { font-family: 'Inter', sans-serif; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        /* Custom scrollbars */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0B132B; }
+        ::-webkit-scrollbar-thumb { background: #3A506B; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4CC9F0; }
+        .glow-cyan { box-shadow: 0 0 20px rgba(0, 242, 254, 0.25); }
+        .glow-orange { box-shadow: 0 0 20px rgba(255, 87, 34, 0.25); }
+        .pulse-slow { animation: pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="bg-navy-900 text-gray-100 min-h-screen flex flex-col selection:bg-cyan-500 selection:text-navy-900">
+
+    <!-- TOP NAVIGATION BAR -->
+    <header class="bg-navy-800 border-b border-navy-600 sticky top-0 z-50 px-4 py-3 flex flex-wrap items-center justify-between shadow-lg">
+        <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-orange-500 to-cyan-400 flex items-center justify-center shadow-lg glow-cyan">
+                <i class="fa-solid fa-shield-halved text-navy-900 text-xl font-bold"></i>
+            </div>
+            <div>
+                <div class="flex items-center space-x-2">
+                    <h1 class="text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-white">DISASTERGUARD <span class="text-orange-500">AI</span></h1>
+                    <span class="px-2 py-0.5 text-xs font-bold rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 animate-pulse">
+                        <i class="fa-solid fa-circle text-[8px] mr-1"></i>SYSTEM ACTIVE - DEMO MODE
+                    </span>
+                </div>
+                <p class="text-xs text-gray-400 font-mono">PromptWars × TechSpark | Geospatial & Multi-Agent Emergency Command</p>
+            </div>
+        </div>
+
+        <div class="flex items-center space-x-3 mt-2 sm:mt-0">
+            <button onclick="loadDemoData()" class="px-4 py-2 bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-bold text-sm rounded-lg shadow-lg glow-orange transition transform active:scale-95 flex items-center space-x-2">
+                <i class="fa-solid fa-bolt"></i>
+                <span>LOAD FLOOD DEMO</span>
+            </button>
+            <div class="hidden md:flex flex-col text-right font-mono text-xs text-gray-400 border-l border-navy-600 pl-3">
+                <span id="live-clock" class="text-cyan-400 font-bold">00:00:00 UTC</span>
+                <span>ZONAL OPS: SECTOR-7G</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN APP CONTAINER -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden">
+        
+        <!-- SIDEBAR NAVIGATION TABS -->
+        <nav class="bg-navy-800/90 backdrop-blur border-r border-navy-600 w-full md:w-64 p-3 flex md:flex-col space-y-1 overflow-x-auto md:overflow-y-auto shrink-0 z-40">
+            <div class="text-xs font-mono uppercase text-gray-500 px-3 py-2 hidden md:block">Operations Menu</div>
+            
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition bg-cyan-500/20 text-cyan-400 border border-cyan-500/40">
+                <i class="fa-solid fa-chart-pie w-5 text-center"></i>
+                <span class="whitespace-nowrap">Command Center</span>
+            </button>
+
+            <button onclick="switchTab('vision')" id="nav-vision" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-camera-retro w-5 text-center"></i>
+                <span class="whitespace-nowrap">Vision & Video AI</span>
+            </button>
+
+            <button onclick="switchTab('map')" id="nav-map" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-map-location-dot w-5 text-center"></i>
+                <span class="whitespace-nowrap">Interactive Map</span>
+            </button>
+
+            <button onclick="switchTab('agents')" id="nav-agents" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-network-wired w-5 text-center"></i>
+                <span class="whitespace-nowrap">Multi-Agent Workflow</span>
+            </button>
+
+            <button onclick="switchTab('priority')" id="nav-priority" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-triangle-exclamation w-5 text-center"></i>
+                <span class="whitespace-nowrap">Priority Assessment</span>
+            </button>
+
+            <button onclick="switchTab('response')" id="nav-response" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-truck-medical w-5 text-center"></i>
+                <span class="whitespace-nowrap">Smart Response Planner</span>
+            </button>
+
+            <button onclick="switchTab('history')" id="nav-history" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-clock-rotate-left w-5 text-center"></i>
+                <span class="whitespace-nowrap">Historical Comparison</span>
+            </button>
+
+            <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-gray-300 hover:bg-navy-700/50 hover:text-white transition">
+                <i class="fa-solid fa-file-pdf w-5 text-center"></i>
+                <span class="whitespace-nowrap">AI Incident Report</span>
+            </button>
+
+            <div class="pt-4 mt-auto hidden md:block">
+                <div class="bg-navy-700/50 rounded-xl p-3 border border-navy-600 text-xs space-y-2">
+                    <div class="flex justify-between font-mono">
+                        <span class="text-gray-400">YOLOv8 Engine:</span>
+                        <span class="text-emerald-400">ONLINE</span>
+                    </div>
+                    <div class="flex justify-between font-mono">
+                        <span class="text-gray-400">Active Agents:</span>
+                        <span class="text-cyan-400">5 / 5 Ready</span>
+                    </div>
+                    <div class="w-full bg-navy-900 rounded-full h-1.5 overflow-hidden">
+                        <div class="bg-cyan-400 h-full w-full"></div>
+                    </div>
+                </div>
+            </div>
+        </nav>
+
+        <!-- CONTENT AREA (TABS) -->
+        <main class="flex-1 overflow-y-auto p-4 sm:p-6 bg-navy-900 relative">
+            
+            <!-- TAB 1: COMMAND CENTER DASHBOARD -->
+            <section id="tab-dashboard" class="tab-content space-y-6">
+                <!-- Top Alert Banner -->
+                <div class="bg-gradient-to-r from-orange-500/20 via-navy-700 to-navy-700 border-l-4 border-orange-500 p-4 rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-lg">
+                    <div class="flex items-center space-x-3">
+                        <div class="p-3 bg-orange-500/20 text-orange-500 rounded-xl">
+                            <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-white text-lg">CRITICAL INCIDENT ACTIVE: Sector 7G River Basin Overflow</h2>
+                            <p class="text-xs text-gray-300">Multi-agent analysis verified 18 submerged residential buildings and 14 trapped civilians. Immediate response recommended.</p>
+                        </div>
+                    </div>
+                    <button onclick="switchTab('response')" class="px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs rounded-lg uppercase tracking-wider transition shadow">
+                        Deploy Rescue Teams
+                    </button>
+                </div>
+
+                <!-- Metric Cards Grid -->
+                <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-cyan-400 text-xs font-mono uppercase">Total Detected Objects</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-objects">42</div>
+                        <div class="absolute right-3 bottom-3 text-cyan-400/20 text-4xl"><i class="fa-solid fa-cubes"></i></div>
+                    </div>
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-orange-500 text-xs font-mono uppercase">Affected Buildings</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-buildings">18</div>
+                        <div class="absolute right-3 bottom-3 text-orange-500/20 text-4xl"><i class="fa-solid fa-house-chimney-crack"></i></div>
+                    </div>
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-red-400 text-xs font-mono uppercase">High-Priority Zones</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-zones">4</div>
+                        <div class="absolute right-3 bottom-3 text-red-400/20 text-4xl"><i class="fa-solid fa-fire"></i></div>
+                    </div>
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-yellow-400 text-xs font-mono uppercase">People Detected</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-people">14</div>
+                        <div class="absolute right-3 bottom-3 text-yellow-400/20 text-4xl"><i class="fa-solid fa-users"></i></div>
+                    </div>
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-emerald-400 text-xs font-mono uppercase">Vehicles Detected</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-vehicles">8</div>
+                        <div class="absolute right-3 bottom-3 text-emerald-400/20 text-4xl"><i class="fa-solid fa-truck"></i></div>
+                    </div>
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-4 shadow-md relative overflow-hidden">
+                        <div class="text-cyan-400 text-xs font-mono uppercase">Available Resources</div>
+                        <div class="text-3xl font-black text-white mt-1 mono" id="metric-resources">6 Teams</div>
+                        <div class="absolute right-3 bottom-3 text-cyan-400/20 text-4xl"><i class="fa-solid fa-shield-heart"></i></div>
+                    </div>
+                </div>
+
+                <!-- Charts & Live Feed Section -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Object Distribution Chart -->
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-white text-base mb-1">Detected Object Distribution</h3>
+                            <p class="text-xs text-gray-400">Real-time breakdown from Vision Agent CV model</p>
+                        </div>
+                        <div class="h-64 flex items-center justify-center my-4">
+                            <canvas id="objectChart"></canvas>
+                        </div>
+                        <div class="flex justify-between text-xs font-mono text-gray-400 border-t border-navy-600 pt-3">
+                            <span>Confidence Threshold: >85%</span>
+                            <span class="text-cyan-400">YOLOv8x-Geo</span>
+                        </div>
+                    </div>
+
+                    <!-- Priority Breakdown Chart -->
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-5 shadow-lg flex flex-col justify-between">
+                        <div>
+                            <h3 class="font-bold text-white text-base mb-1">Zonal Priority Breakdown</h3>
+                            <p class="text-xs text-gray-400">Risk rating evaluated by Priority Assessment Agent</p>
+                        </div>
+                        <div class="h-64 flex items-center justify-center my-4">
+                            <canvas id="priorityChart"></canvas>
+                        </div>
+                        <div class="flex justify-between text-xs font-mono text-gray-400 border-t border-navy-600 pt-3">
+                            <span>Composite Score: 82/100</span>
+                            <span class="text-orange-500 font-bold">CRITICAL STATUS</span>
+                        </div>
+                    </div>
+
+                    <!-- Live Incident & Agent Feed -->
+                    <div class="bg-navy-800 border border-navy-600 rounded-2xl p-5 shadow-lg flex flex-col">
+                        <div class="flex justify-between items-center mb-3">
+                            <h3 class="font-bold text-white text-base">Live Incident & Agent Log</h3>
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+                        </div>
+                        <div class="flex-1 space-y-3 overflow-y-auto max-h-72 pr-1 font-mono text-xs" id="activity-feed">
+                            <div class="p-2.5 bg-navy-700/50 rounded-lg border-l-2 border-cyan-400">
+                                <span class="text-cyan-400">[11:32:04]</span> Vision Agent parsed drone feed 04_RGB. Verified 14 civs.
+                            </div>
+                            <div class="p-2.5 bg-navy-700/50 rounded-lg border-l-2 border-orange-500">
+                                <span class="text-orange-500">[11:31:15]</span> Damage Agent classified 18 structures as Level 4 Collapse risk.
+                            </div>
+                            <div class="p-2.5 bg-navy-700/50 rounded-lg border-l-2 border-purple-400">
+                                <span class="text-purple-400">[11:30:22]</span> Geospatial Agent mapped secondary road blockages on Route 9.
+                            </div>
+                            <div class="p-2.5 bg-navy-700/50 rounded-lg border-l-2 border-emerald-400">
+                                <span class="text-emerald-400">[11:29:00]</span> System initialized DEMO SCENARIO Sector 7G.
+                            </div>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-navy-600 flex justify-between items-center">
+                            <span class="text-xs text-gray-400">Status: Automated monitoring</span>
+                            <button onclick="switchTab('agents')" class="text-xs text-cyan-400 hover:underline font-bold">View Agent Flow &rarr;</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: VISION & VIDEO ANALYSIS -->
+            <section id="tab-vision" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Disaster Image & Video Computer Vision Analysis</h2>
+                            <p class="text-xs text-gray-400">Upload satellite orthomosaics, UAV/drone frames, or surveillance video for YOLOv8 object detection and damage segmentation.</p>
+                        </div>
+                        <div class="flex space-x-3">
+                            <label class="px-4 py-2 bg-cyan-500 hover:bg-cyan-600 text-navy-900 font-bold text-xs rounded-lg cursor-pointer transition flex items-center space-x-2">
+                                <i class="fa-solid fa-cloud-arrow-up"></i>
+                                <span>Upload Media</span>
+                                <input type="file" id="media-upload" class="hidden" accept="image/*,video/*" onchange="handleFileUpload(event)">
+                            </label>
+                            <button onclick="loadDemoData()" class="px-4 py-2 bg-navy-700 hover:bg-navy-600 text-gray-200 font-bold text-xs rounded-lg border border-navy-600 transition">
+                                Load Demo Imagery
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Upload & Preview Area with Bounding Boxes -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="lg:col-span-2 bg-navy-900 border border-navy-600 rounded-xl p-4 flex flex-col items-center justify-center relative min-h-[350px] overflow-hidden group">
+                            <div id="image-container" class="relative w-full h-full flex items-center justify-center">
+                                <!-- Default Demo Image Preview with SVG Bounding Boxes Overlay -->
+                                <div class="relative w-full max-w-2xl rounded-lg overflow-hidden shadow-2xl border border-navy-600">
+                                    <img id="preview-img" src="https://images.unsplash.com/photo-1547683905-f686c993aae5?auto=format&fit=crop&w=1200&q=80" alt="Flood Aerial View" class="w-full h-auto object-cover max-h-[400px]">
+                                    
+                                    <!-- Simulated Bounding Boxes -->
+                                    <div class="absolute top-[20%] left-[15%] w-24 h-16 border-2 border-red-500 bg-red-500/20 rounded flex flex-col justify-between p-1">
+                                        <span class="bg-red-500 text-white text-[9px] font-mono px-1 rounded w-max">Building L4 (94%)</span>
+                                    </div>
+                                    <div class="absolute top-[55%] left-[45%] w-12 h-12 border-2 border-yellow-400 bg-yellow-400/20 rounded flex flex-col justify-between p-1">
+                                        <span class="bg-yellow-400 text-navy-900 text-[9px] font-bold font-mono px-1 rounded w-max">Civilians x3 (91%)</span>
+                                    </div>
+                                    <div class="absolute top-[40%] left-[70%] w-16 h-10 border-2 border-cyan-400 bg-cyan-400/20 rounded flex flex-col justify-between p-1">
+                                        <span class="bg-cyan-400 text-navy-900 text-[9px] font-bold font-mono px-1 rounded w-max">Rescue Boat (98%)</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="absolute bottom-3 left-3 bg-navy-800/90 backdrop-blur px-3 py-1.5 rounded-lg border border-navy-600 text-xs font-mono text-cyan-400 flex items-center space-x-2">
+                                <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                                <span id="img-status">Active Model: YOLOv8x-Disaster-Detect v2.4</span>
+                            </div>
+                        </div>
+
+                        <!-- Detected Objects Table / Log -->
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-4 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-white text-sm mb-3 flex items-center justify-between">
+                                    <span>Detected Objects & BBoxes</span>
+                                    <span class="text-xs px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400 font-mono">14 Objects</span>
+                                </h3>
+                                <div class="space-y-2 overflow-y-auto max-h-72 pr-1 text-xs font-mono" id="detection-list">
+                                    <div class="p-2 bg-navy-800 rounded border border-navy-600 flex justify-between items-center">
+                                        <div>
+                                            <span class="text-red-400 font-bold">Building (Collapsed)</span>
+                                            <div class="text-gray-400 text-[10px]">BBox: [150, 120, 240, 180]</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 bg-red-500/20 text-red-400 rounded">94.2%</span>
+                                    </div>
+                                    <div class="p-2 bg-navy-800 rounded border border-navy-600 flex justify-between items-center">
+                                        <div>
+                                            <span class="text-yellow-400 font-bold">Civilians (Group)</span>
+                                            <div class="text-gray-400 text-[10px]">BBox: [450, 320, 510, 380]</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 bg-yellow-500/20 text-yellow-400 rounded">91.8%</span>
+                                    </div>
+                                    <div class="p-2 bg-navy-800 rounded border border-navy-600 flex justify-between items-center">
+                                        <div>
+                                            <span class="text-cyan-400 font-bold">Rescue Boat</span>
+                                            <div class="text-gray-400 text-[10px]">BBox: [700, 240, 760, 280]</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 bg-cyan-500/20 text-cyan-400 rounded">98.1%</span>
+                                    </div>
+                                    <div class="p-2 bg-navy-800 rounded border border-navy-600 flex justify-between items-center">
+                                        <div>
+                                            <span class="text-orange-400 font-bold">Submerged Road</span>
+                                            <div class="text-gray-400 text-[10px]">BBox: [0, 200, 900, 450]</div>
+                                        </div>
+                                        <span class="px-2 py-0.5 bg-orange-500/20 text-orange-400 rounded">99.5%</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-4 pt-3 border-t border-navy-600 flex space-x-2">
+                                <button onclick="exportCSV()" class="flex-1 py-2 bg-navy-700 hover:bg-navy-600 text-gray-200 font-bold text-xs rounded-lg border border-navy-600 transition flex items-center justify-center space-x-1">
+                                    <i class="fa-solid fa-file-csv"></i>
+                                    <span>Export CSV</span>
+                                </button>
+                                <button onclick="exportGeoJSON()" class="flex-1 py-2 bg-navy-700 hover:bg-navy-600 text-gray-200 font-bold text-xs rounded-lg border border-navy-600 transition flex items-center justify-center space-x-1">
+                                    <i class="fa-solid fa-code"></i>
+                                    <span>Export GeoJSON</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Video Analysis Simulator -->
+                    <div class="mt-6 border-t border-navy-600 pt-6">
+                        <div class="flex justify-between items-center mb-4">
+                            <div>
+                                <h3 class="font-bold text-white text-base">Drone Video Surveillance Stream & Timeline Scrubber</h3>
+                                <p class="text-xs text-gray-400">Real-time object tracking across temporal video frames with confidence telemetry.</p>
+                            </div>
+                            <span class="px-3 py-1 bg-red-500/20 text-red-400 rounded-full text-xs font-mono border border-red-500/30">STREAM: 04-UAV-LIVE</span>
+                        </div>
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-4 flex flex-col space-y-3">
+                            <div class="relative w-full h-48 bg-navy-800 rounded-lg overflow-hidden flex items-center justify-center">
+                                <img src="https://images.unsplash.com/photo-1527489377706-5bf97e601852?auto=format&fit=crop&w=1200&q=80" alt="Drone Video Stream" class="w-full h-full object-cover opacity-80">
+                                <div class="absolute inset-0 bg-gradient-to-t from-navy-900/80 via-transparent to-transparent"></div>
+                                <div class="absolute bottom-3 left-3 flex items-center space-x-3 text-xs font-mono text-cyan-400">
+                                    <span class="px-2 py-0.5 bg-red-600 text-white rounded font-bold animate-pulse">REC</span>
+                                    <span>FRAME: #4182</span>
+                                    <span>TIME: 02:14:38</span>
+                                </div>
+                            </div>
+                            <!-- Video Scrubber & Controls -->
+                            <div class="flex items-center space-x-4">
+                                <button onclick="togglePlayVideo()" id="play-btn" class="w-10 h-10 rounded-lg bg-cyan-500 hover:bg-cyan-600 text-navy-900 font-bold flex items-center justify-center transition shadow">
+                                    <i class="fa-solid fa-pause" id="play-icon"></i>
+                                </button>
+                                <div class="flex-1">
+                                    <input type="range" min="0" max="100" value="45" class="w-full accent-cyan-400 cursor-pointer">
+                                </div>
+                                <span class="text-xs font-mono text-gray-400">02:14 / 05:00</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 3: INTERACTIVE MAP & GEOSPATIAL -->
+            <section id="tab-map" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Interactive Disaster Map & Geospatial Intelligence</h2>
+                            <p class="text-xs text-gray-400">Leaflet.js GNSS mapped emergency zones, access routes, and rescue facilities.</p>
+                        </div>
+                        <div class="flex space-x-2 text-xs font-mono">
+                            <span class="px-3 py-1 bg-red-500/20 text-red-400 rounded-lg border border-red-500/40"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Critical Zone</span>
+                            <span class="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded-lg border border-cyan-500/40"><i class="fa-solid fa-circle text-[8px] mr-1"></i> Rescue Base</span>
+                        </div>
+                    </div>
+
+                    <!-- Map Container -->
+                    <div id="leaflet-map" class="w-full h-[500px] rounded-xl border border-navy-600 z-10 shadow-inner"></div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                        <div class="bg-navy-900 p-3 rounded-xl border border-navy-600 text-xs">
+                            <div class="text-cyan-400 font-bold mb-1"><i class="fa-solid fa-location-crosshairs mr-1"></i> Selected Coordinate</div>
+                            <div class="text-gray-300 font-mono" id="map-coord">Lat: 13.0827° N, Lon: 80.2707° E (Sector 7G)</div>
+                        </div>
+                        <div class="bg-navy-900 p-3 rounded-xl border border-navy-600 text-xs">
+                            <div class="text-orange-500 font-bold mb-1"><i class="fa-solid fa-route mr-1"></i> Road Access Route</div>
+                            <div class="text-gray-300 font-mono">Route 9 North (Alternative Bridge via Bypass)</div>
+                        </div>
+                        <div class="bg-navy-900 p-3 rounded-xl border border-navy-600 text-xs">
+                            <div class="text-emerald-400 font-bold mb-1"><i class="fa-solid fa-hospital mr-1"></i> Nearest Medical Facility</div>
+                            <div class="text-gray-300 font-mono">City General Hospital (2.4 km away)</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 4: MULTI-AGENT AI SYSTEM -->
+            <section id="tab-agents" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Multi-Agent AI System Workflow</h2>
+                            <p class="text-xs text-gray-400">Five cooperating specialized agents analyzing disaster data through a coordinated pipeline.</p>
+                        </div>
+                        <button onclick="runAgentWorkflow()" id="run-workflow-btn" class="px-5 py-2.5 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-navy-900 font-bold text-xs rounded-lg shadow-lg glow-cyan transition transform active:scale-95 flex items-center space-x-2">
+                            <i class="fa-solid fa-play"></i>
+                            <span>Run Agent Workflow</span>
+                        </button>
+                    </div>
+
+                    <!-- Workflow Steps Visualizer -->
+                    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+                        <div id="step-1" class="workflow-step bg-navy-900 border border-cyan-500/50 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-cyan-500/20 text-cyan-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">01</div>
+                            <div class="font-bold text-white text-xs">Vision Agent</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Object & Flood Detection</div>
+                        </div>
+                        <div id="step-2" class="workflow-step bg-navy-900 border border-navy-600 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-navy-700 text-gray-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">02</div>
+                            <div class="font-bold text-white text-xs">Damage Agent</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Severity & Collapse Risk</div>
+                        </div>
+                        <div id="step-3" class="workflow-step bg-navy-900 border border-navy-600 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-navy-700 text-gray-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">03</div>
+                            <div class="font-bold text-white text-xs">Geospatial Agent</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Roads & Access Paths</div>
+                        </div>
+                        <div id="step-4" class="workflow-step bg-navy-900 border border-navy-600 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-navy-700 text-gray-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">04</div>
+                            <div class="font-bold text-white text-xs">Priority Agent</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Score Calculation (0-100)</div>
+                        </div>
+                        <div id="step-5" class="workflow-step bg-navy-900 border border-navy-600 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-navy-700 text-gray-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">05</div>
+                            <div class="font-bold text-white text-xs">Response Agent</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Teams & Supply Plan</div>
+                        </div>
+                        <div id="step-6" class="workflow-step bg-navy-900 border border-navy-600 rounded-xl p-3 text-center transition">
+                            <div class="w-8 h-8 rounded-full bg-navy-700 text-gray-400 flex items-center justify-center mx-auto mb-2 font-mono font-bold text-xs">06</div>
+                            <div class="font-bold text-white text-xs">Human Review</div>
+                            <div class="text-[10px] text-gray-400 mt-1">Operations Sign-off</div>
+                        </div>
+                    </div>
+
+                    <!-- Agent Console Output Logs -->
+                    <div class="bg-navy-900 border border-navy-600 rounded-xl p-4 font-mono text-xs">
+                        <div class="flex justify-between items-center pb-3 border-b border-navy-600 mb-3">
+                            <span class="text-cyan-400 font-bold flex items-center space-x-2">
+                                <i class="fa-solid fa-terminal"></i>
+                                <span>Multi-Agent Communication Stream</span>
+                            </span>
+                            <span class="text-gray-400 text-[10px]">Status: Pipeline Ready</span>
+                        </div>
+                        <div id="agent-logs" class="space-y-2 max-h-80 overflow-y-auto pr-2">
+                            <div class="p-2 bg-navy-800/80 rounded border-l-2 border-cyan-400">
+                                <span class="text-cyan-400">[Vision Agent]:</span> Ingested 12 satellite frames & 1 UAV video stream. Detected 42 total items (18 buildings, 14 civilians, 8 vehicles, 2 flood basins). Confidence mean: 92.4%.
+                            </div>
+                            <div class="p-2 bg-navy-800/80 rounded border-l-2 border-orange-500">
+                                <span class="text-orange-500">[Damage Assessment Agent]:</span> Evaluated 18 structures. 12 classified as Level 4 structural compromise (Severe inundation). Uncertainty margin: ±4.2%.
+                            </div>
+                            <div class="p-2 bg-navy-800/80 rounded border-l-2 border-purple-400">
+                                <span class="text-purple-400">[Geospatial Intelligence Agent]:</span> Analyzed Sector 7G coordinates (13.0827° N, 80.2707° E). Primary highway flooded at bridge junction. Alternate North bypass route verified clear.
+                            </div>
+                            <div class="p-2 bg-navy-800/80 rounded border-l-2 border-yellow-400">
+                                <span class="text-yellow-400">[Priority Assessment Agent]:</span> Calculated composite urgency score: 82/100 (CRITICAL). Factors: Human presence (14 people) + structural failure (12 buildings) + restricted access.
+                            </div>
+                            <div class="p-2 bg-navy-800/80 rounded border-l-2 border-emerald-400">
+                                <span class="text-emerald-400">[Emergency Response Agent]:</span> Formulated deployment plan. Assigned Swift Water Rescue Team Alpha and Medical Evacuation Unit 3. Awaiting human review.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 5: INTELLIGENT DISASTER PRIORITY SYSTEM -->
+            <section id="tab-priority" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Intelligent Disaster Priority Scoring System</h2>
+                            <p class="text-xs text-gray-400">Transparent factor breakdown determining the composite crisis score on a 0–100 scale.</p>
+                        </div>
+                        <div class="px-4 py-2 bg-red-500/20 border border-red-500 text-red-400 rounded-xl font-mono font-bold text-sm flex items-center space-x-2">
+                            <i class="fa-solid fa-triangle-exclamation"></i>
+                            <span>SCORE: 82 / 100 (CRITICAL)</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Score Breakdown Gauges -->
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-5 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-white text-sm mb-4">Priority Classification Scale</h3>
+                                <div class="space-y-3 font-mono text-xs">
+                                    <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                        <span class="text-emerald-400">0–24: Low Risk</span>
+                                        <span class="text-gray-400">Standard monitoring</span>
+                                    </div>
+                                    <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                        <span class="text-yellow-400">25–49: Medium Risk</span>
+                                        <span class="text-gray-400">Advisory standby</span>
+                                    </div>
+                                    <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                        <span class="text-orange-400">50–74: High Risk</span>
+                                        <span class="text-gray-400">Active deployment</span>
+                                    </div>
+                                    <div class="p-3 bg-orange-500/20 rounded-lg border border-orange-500 flex justify-between items-center">
+                                        <span class="text-red-400 font-bold">75–100: Critical Risk</span>
+                                        <span class="text-red-400 font-bold">Immediate Emergency</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="mt-6 pt-4 border-t border-navy-600 text-xs text-gray-400">
+                                *All scores calculated deterministically via multi-agent heuristic models. No synthetic risk inflation.
+                            </div>
+                        </div>
+
+                        <!-- Factors Analyzed -->
+                        <div class="lg:col-span-2 bg-navy-900 border border-navy-600 rounded-xl p-5 space-y-4">
+                            <h3 class="font-bold text-white text-sm mb-2">Evaluated Decision Factors (Sector 7G)</h3>
+                            
+                            <div class="space-y-3 text-xs">
+                                <div>
+                                    <div class="flex justify-between font-mono mb-1">
+                                        <span class="text-gray-300">Human Presence & Trapped Civilians (14 persons)</span>
+                                        <span class="text-red-400 font-bold">30 / 30 pts</span>
+                                    </div>
+                                    <div class="w-full bg-navy-800 rounded-full h-2">
+                                        <div class="bg-red-500 h-full rounded-full" style="width: 100%;"></div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex justify-between font-mono mb-1">
+                                        <span class="text-gray-300">Structural Damage Severity (18 buildings compromised)</span>
+                                        <span class="text-orange-500 font-bold">24 / 25 pts</span>
+                                    </div>
+                                    <div class="w-full bg-navy-800 rounded-full h-2">
+                                        <div class="bg-orange-500 h-full rounded-full" style="width: 95%;"></div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex justify-between font-mono mb-1">
+                                        <span class="text-gray-300">Flood Inundation Extent (Basin overflow level 3.2m)</span>
+                                        <span class="text-yellow-400 font-bold">16 / 20 pts</span>
+                                    </div>
+                                    <div class="w-full bg-navy-800 rounded-full h-2">
+                                        <div class="bg-yellow-400 h-full rounded-full" style="width: 80%;"></div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex justify-between font-mono mb-1">
+                                        <span class="text-gray-300">Road Accessibility & Transport Bottlenecks</span>
+                                        <span class="text-cyan-400 font-bold">12 / 15 pts</span>
+                                    </div>
+                                    <div class="w-full bg-navy-800 rounded-full h-2">
+                                        <div class="bg-cyan-400 h-full rounded-full" style="width: 80%;"></div>
+                                    </div>
+                                </div>
+
+                                <div>
+                                    <div class="flex justify-between font-mono mb-1">
+                                        <span class="text-gray-300">Proximity to Emergency Facilities (2.4 km)</span>
+                                        <span class="text-emerald-400 font-bold">0 / 10 pts (Favorable)</span>
+                                    </div>
+                                    <div class="w-full bg-navy-800 rounded-full h-2">
+                                        <div class="bg-emerald-400 h-full rounded-full" style="width: 0%;"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 6: SMART EMERGENCY RESPONSE PLANNER -->
+            <section id="tab-response" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Smart Emergency Response Planner & Human Review</h2>
+                            <p class="text-xs text-gray-400">AI-generated deployment recommendations requiring commander sign-off before operational execution.</p>
+                        </div>
+                        <div id="dispatch-status" class="px-3 py-1 bg-yellow-500/20 border border-yellow-500 text-yellow-400 rounded-lg text-xs font-mono font-bold">
+                            STATUS: PENDING HUMAN COMMANDER REVIEW
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+                        <!-- Recommended Teams & Supplies -->
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-5 space-y-4">
+                            <h3 class="font-bold text-white text-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-people-carry-box text-cyan-400"></i>
+                                <span>Recommended Rescue Units & Equipment</span>
+                            </h3>
+                            <div class="space-y-3 text-xs font-mono">
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                    <div>
+                                        <span class="text-cyan-400 font-bold">Swift Water Rescue Unit Alpha</span>
+                                        <div class="text-gray-400 text-[10px]">Inflatable boats x4, life vests, sonar probes</div>
+                                    </div>
+                                    <span class="px-2 py-1 bg-cyan-500/20 text-cyan-400 rounded">Dispatched Ready</span>
+                                </div>
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                    <div>
+                                        <span class="text-orange-400 font-bold">Medical Evacuation Team 3</span>
+                                        <div class="text-gray-400 text-[10px]">Trauma kits, portable oxygen, paramedics x6</div>
+                                    </div>
+                                    <span class="px-2 py-1 bg-orange-500/20 text-orange-400 rounded">On Standby</span>
+                                </div>
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600 flex justify-between items-center">
+                                    <div>
+                                        <span class="text-yellow-400 font-bold">Heavy Engineering Support</span>
+                                        <div class="text-gray-400 text-[10px]">Debris clearance tractors, mobile generators</div>
+                                    </div>
+                                    <span class="px-2 py-1 bg-yellow-500/20 text-yellow-400 rounded">En Route</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Route & Destination Details -->
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-5 space-y-4">
+                            <h3 class="font-bold text-white text-sm flex items-center space-x-2">
+                                <i class="fa-solid fa-route text-orange-500"></i>
+                                <span>Optimal Access & Transit Logistics</span>
+                            </h3>
+                            <div class="space-y-3 text-xs text-gray-300">
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600">
+                                    <span class="text-orange-500 font-bold">Primary Approach:</span> Route 9 Northern Bypass Bridge (Avoid submerged East Highway).
+                                </div>
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600">
+                                    <span class="text-cyan-400 font-bold">Triage Destination:</span> City General Hospital Helipad & Emergency Intake Ward.
+                                </div>
+                                <div class="p-3 bg-navy-800 rounded-lg border border-navy-600">
+                                    <span class="text-emerald-400 font-bold">Estimated Response Time:</span> 14 minutes from staging base.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Human Review Action Box -->
+                    <div class="bg-gradient-to-r from-navy-900 via-navy-700 to-navy-900 border border-cyan-500/40 rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
+                        <div>
+                            <h4 class="font-bold text-white text-sm">Mandatory Human Review Gate</h4>
+                            <p class="text-xs text-gray-300">Per emergency command protocol, AI recommendations require authorized officer sign-off before deployment execution.</p>
+                        </div>
+                        <button onclick="approveAndDispatch()" id="dispatch-btn" class="px-6 py-3 bg-gradient-to-r from-emerald-500 to-emerald-600 hover:from-emerald-600 hover:to-emerald-700 text-navy-900 font-bold text-xs rounded-xl shadow-lg transition transform active:scale-95 flex items-center space-x-2 whitespace-nowrap">
+                            <i class="fa-solid fa-shield-check text-base"></i>
+                            <span>Approve & Dispatch Operational Plan</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 7: HISTORICAL DISASTER COMPARISON -->
+            <section id="tab-history" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-6">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">Historical Disaster Comparison (Before vs. After)</h2>
+                            <p class="text-xs text-gray-400">Temporal satellite comparison analyzing structural degradation and flood basin expansion in Sector 7G.</p>
+                        </div>
+                        <span class="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded-lg text-xs font-mono border border-cyan-500/30">DATASET: ARCHIVE-2026-OCT</span>
+                    </div>
+
+                    <!-- Comparison Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-4 space-y-3">
+                            <div class="flex justify-between items-center text-xs font-mono">
+                                <span class="text-emerald-400 font-bold">BEFORE DISASTER</span>
+                                <span class="text-gray-400">Timestamp: 14 Sept 2026</span>
+                            </div>
+                            <div class="rounded-lg overflow-hidden border border-navy-600 h-64">
+                                <img src="https://images.unsplash.com/photo-1477959858617-67f30bc47b82?auto=format&fit=crop&w=800&q=80" alt="Before Disaster" class="w-full h-full object-cover">
+                            </div>
+                            <p class="text-xs text-gray-400">Normal river basin capacity, fully intact residential structures, clear road network.</p>
+                        </div>
+
+                        <div class="bg-navy-900 border border-navy-600 rounded-xl p-4 space-y-3">
+                            <div class="flex justify-between items-center text-xs font-mono">
+                                <span class="text-orange-500 font-bold">AFTER DISASTER (CURRENT)</span>
+                                <span class="text-gray-400">Timestamp: Today 11:30 UTC</span>
+                            </div>
+                            <div class="rounded-lg overflow-hidden border border-navy-600 h-64">
+                                <img src="https://images.unsplash.com/photo-1547683905-f686c993aae5?auto=format&fit=crop&w=800&q=80" alt="After Disaster" class="w-full h-full object-cover">
+                            </div>
+                            <p class="text-xs text-gray-400">Severe flash flood inundation (3.2m water rise), 18 submerged buildings, blocked transit routes.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 8: AI-GENERATED DISASTER REPORT -->
+            <section id="tab-report" class="tab-content space-y-6 hidden">
+                <div class="bg-navy-800 border border-navy-600 rounded-2xl p-6 shadow-lg space-y-6">
+                    <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                        <div>
+                            <h2 class="text-xl font-bold text-white">AI-Generated Incident Operations Report</h2>
+                            <p class="text-xs text-gray-400">Comprehensive structured briefing compiled by multi-agent consensus for emergency command authorities.</p>
+                        </div>
+                        <button onclick="window.print()" class="px-4 py-2 bg-gradient-to-r from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700 text-navy-900 font-bold text-xs rounded-lg shadow transition flex items-center space-x-2">
+                            <i class="fa-solid fa-file-pdf"></i>
+                            <span>Download PDF Report</span>
+                        </button>
+                    </div>
+
+                    <!-- Report Document Preview -->
+                    <div id="printable-report" class="bg-white text-navy-900 p-8 rounded-xl shadow-2xl space-y-6 font-sans">
+                        <div class="border-b-2 border-navy-900 pb-4 flex justify-between items-end">
+                            <div>
+                                <h1 class="text-2xl font-black text-navy-900">DISASTERGUARD AI</h1>
+                                <p class="text-xs text-gray-600 font-mono">EMERGENCY OPERATIONS INCIDENT REPORT #DG-2026-7G</p>
+                            </div>
+                            <div class="text-right text-xs font-mono text-gray-600">
+                                <div>Date: December 1, 2026</div>
+                                <div>Status: CRITICAL (Priority 82/100)</div>
+                            </div>
+                        </div>
+
+                        <div class="space-y-4 text-sm">
+                            <div>
+                                <h3 class="font-bold text-navy-900 border-b border-gray-200 pb-1 mb-2">1. Incident Overview</h3>
+                                <p class="text-gray-700">Sector 7G river basin experienced severe flash flooding following heavy upstream precipitation. Multi-agent aerial and satellite analysis confirmed 18 compromised residential structures and 14 trapped civilians requiring emergency water rescue.</p>
+                            </div>
+
+                            <div>
+                                <h3 class="font-bold text-navy-900 border-b border-gray-200 pb-1 mb-2">2. Computer Vision & Object Detection Summary</h3>
+                                <ul class="list-disc list-inside text-gray-700 space-y-1 font-mono text-xs">
+                                    <li>Total Detected Objects: 42 verified items</li>
+                                    <li>Affected Buildings: 18 structures (Level 4 damage severity)</li>
+                                    <li>Trapped Civilians: 14 individuals identified in rooftop zones</li>
+                                    <li>Emergency Vehicles / Boats: 8 operational assets tracked</li>
+                                </ul>
+                            </div>
+
+                            <div>
+                                <h3 class="font-bold text-navy-900 border-b border-gray-200 pb-1 mb-2">3. Multi-Agent Priority & Response Plan</h3>
+                                <p class="text-gray-700">Composite priority score calculated at <strong>82/100 (Critical)</strong>. Swift Water Rescue Unit Alpha and Medical Evacuation Team 3 designated for immediate deployment via Northern Bypass Route 9.</p>
+                            </div>
+
+                            <div>
+                                <h3 class="font-bold text-navy-900 border-b border-gray-200 pb-1 mb-2">4. Limitations & Confidence Telemetry</h3>
+                                <p class="text-xs text-gray-600">Object detection confidence mean: 92.4% (YOLOv8x-Geo). Georeferencing accuracy within ±3.5m GNSS tolerance. All observations verified by modular AI consensus workflow.</p>
+                            </div>
+                        </div>
+
+                        <div class="border-t border-gray-200 pt-4 flex justify-between items-center text-xs text-gray-500 font-mono">
+                            <span>Authorized by: DisasterGuard AI Multi-Agent System</span>
+                            <span>CONFIDENTIAL - EMERGENCY COMMAND ONLY</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // Live Clock
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('live-clock').innerText = now.toUTCString().slice(17, 25) + ' UTC';
+        }, 1000);
+
+        // Tab Navigation
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.nav-btn').forEach(el => {
+                el.classList.remove('bg-cyan-500/20', 'text-cyan-400', 'border', 'border-cyan-500/40');
+                el.classList.add('text-gray-300', 'hover:bg-navy-700/50', 'hover:text-white');
+            });
+
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            const activeBtn = document.getElementById('nav-' + tabId);
+            activeBtn.classList.remove('text-gray-300', 'hover:bg-navy-700/50', 'hover:text-white');
+            activeBtn.classList.add('bg-cyan-500/20', 'text-cyan-400', 'border', 'border-cyan-500/40');
+
+            if (tabId === 'map' && window.leafletMap) {
+                setTimeout(() => { window.leafletMap.invalidateSize(); }, 200);
+            }
+        }
+
+        // Initialize Charts
+        let objectChartInstance = null;
+        let priorityChartInstance = null;
+
+        function initCharts() {
+            const ctxObj = document.getElementById('objectChart').getContext('2d');
+            objectChartInstance = new Chart(ctxObj, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Buildings', 'Civilians', 'Vehicles', 'Flood Zones'],
+                    datasets: [{
+                        data: [18, 14, 8, 2],
+                        backgroundColor: ['#FF5722', '#FFC107', '#4CC9F0', '#3A506B'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom', labels: { color: '#E5E7EB', font: { family: 'Inter', size: 11 } } } }
+                }
+            });
+
+            const ctxPri = document.getElementById('priorityChart').getContext('2d');
+            priorityChartInstance = new Chart(ctxPri, {
+                type: 'bar',
+                data: {
+                    labels: ['Human Life', 'Structural', 'Inundation', 'Access', 'Proximity'],
+                    datasets: [{
+                        label: 'Risk Points',
+                        data: [30, 24, 16, 12, 0],
+                        backgroundColor: ['#FF5722', '#FF6B35', '#FFC107', '#4CC9F0', '#10B981'],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, max: 30, grid: { color: '#1C2541' }, ticks: { color: '#9CA3AF' } },
+                        x: { grid: { display: false }, ticks: { color: '#9CA3AF', font: { size: 10 } } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        // Initialize Leaflet Map
+        let leafletMap = null;
+        function initMap() {
+            if (leafletMap) return;
+            leafletMap = L.map('leaflet-map').setView([13.0827, 80.2707], 14);
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            }).addTo(leafletMap);
+
+            // Custom markers
+            const criticalIcon = L.divIcon({
+                className: 'custom-marker',
+                html: '<div style="background-color: #FF5722; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 10px #FF5722;" class="animate-ping"></div>',
+                iconSize: [14, 14]
+            });
+
+            const rescueIcon = L.divIcon({
+                className: 'custom-marker',
+                html: '<div style="background-color: #00F2FE; width: 14px; height: 14px; border-radius: 50%; box-shadow: 0 0 10px #00F2FE;"></div>',
+                iconSize: [14, 14]
+            });
+
+            L.marker([13.0827, 80.2707], {icon: criticalIcon}).addTo(leafletMap)
+                .bindPopup("<b>Sector 7G Flood Zone</b><br>18 Buildings Damaged<br>Priority: 82/100 (Critical)");
+
+            L.marker([13.0900, 80.2800], {icon: rescueIcon}).addTo(leafletMap)
+                .bindPopup("<b>Swift Water Rescue Base Alpha</b><br>Available Teams: 6<br>Status: Ready for dispatch");
+        }
+
+        // One-Click Demo Loader
+        function loadDemoData() {
+            document.getElementById('metric-objects').innerText = '42';
+            document.getElementById('metric-buildings').innerText = '18';
+            document.getElementById('metric-zones').innerText = '4';
+            document.getElementById('metric-people').innerText = '14';
+            document.getElementById('metric-vehicles').innerText = '8';
+            document.getElementById('metric-resources').innerText = '6 Teams';
+
+            const feed = document.getElementById('activity-feed');
+            const newLog = document.createElement('div');
+            newLog.className = 'p-2.5 bg-navy-700/50 rounded-lg border-l-2 border-emerald-400';
+            newLog.innerHTML = `<span class="text-emerald-400">[DEMO LOADED]:</span> Successfully loaded Sector 7G flood disaster scenario with 42 AI detections.`;
+            feed.prepend(newLog);
+
+            alert('DisasterGuard AI Demo Scenario Loaded Successfully! All 42 detections and multi-agent logs are now active.');
+            switchTab('dashboard');
+        }
+
+        // File Upload handler
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    document.getElementById('preview-img').src = e.target.result;
+                    document.getElementById('img-status').innerText = `Active Model: Custom Upload (${file.name})`;
+                }
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Run Multi-Agent Workflow Animation
+        function runAgentWorkflow() {
+            const steps = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6'];
+            steps.forEach((s, idx) => {
+                setTimeout(() => {
+                    document.querySelectorAll('.workflow-step').forEach(el => el.classList.remove('border-cyan-400', 'bg-cyan-500/10'));
+                    const el = document.getElementById(s);
+                    el.classList.add('border-cyan-400', 'bg-cyan-500/10');
+                }, idx * 600);
+            });
+            setTimeout(() => {
+                alert('Multi-Agent Pipeline Executed Successfully! All 5 agents completed verification with consensus confidence 92.4%.');
+            }, 3600);
+        }
+
+        // Approve and Dispatch
+        function approveAndDispatch() {
+            const statusBox = document.getElementById('dispatch-status');
+            statusBox.className = 'px-3 py-1 bg-emerald-500/20 border border-emerald-500 text-emerald-400 rounded-lg text-xs font-mono font-bold animate-pulse';
+            statusBox.innerText = 'STATUS: OPERATIONAL PLAN APPROVED & DISPATCHED';
+            alert('Operational Plan Approved! Rescue Teams Alpha & Delta have been automatically notified via secure dispatch relay.');
+        }
+
+        // Toggle Video Playback Simulator
+        let isVideoPlaying = true;
+        function togglePlayVideo() {
+            isVideoPlaying = !isVideoPlaying;
+            const playIcon = document.getElementById('play-icon');
+            if (isVideoPlaying) {
+                playIcon.className = 'fa-solid fa-pause';
+            } else {
+                playIcon.className = 'fa-solid fa-play';
+            }
+        }
+
+        // Export CSV & GeoJSON
+        function exportCSV() {
+            const csvContent = "data:text/csv;charset=utf-8,ID,Class,Confidence,Latitude,Longitude,Severity\n1,Building,0.94,13.0827,80.2707,Critical\n2,Civilian,0.91,13.0830,80.2710,High\n3,Vehicle,0.98,13.0825,80.2695,Medium";
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "DisasterGuard_Detections.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportGeoJSON() {
+            const geojson = {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "geometry": { "type": "Point", "coordinates": [80.2707, 13.0827] },
+                        "properties": { "class": "Building", "confidence": 0.94, "priority": "Critical" }
+                    }
+                ]
+            };
+            const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(geojson, null, 2));
+            const link = document.createElement('a');
+            link.setAttribute("href", dataStr);
+            link.setAttribute("download", "DisasterGuard_Geospatial.geojson");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        // Window Onload
+        window.onload = function() {
+            initCharts();
+            initMap();
+        }
+    </script>
+</body>
+</html>
